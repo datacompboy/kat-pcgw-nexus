@@ -237,6 +237,12 @@ namespace kat_pcgw_nexus
 
         public static double GetCurrentTimeDNative() => (DateTime.UtcNow - DateTime.UnixEpoch).Ticks / 10_000_000.0;
 
+        private static T? GetInterfaceHelperField<T>(string fieldName) where T : struct =>
+            typeof(KATSDKInterfaceHelper).GetField(fieldName)?.GetValue(null) as T?;
+
+        private static T? GetKatDeviceType<T>(string fieldName) where T : struct =>
+            typeof(ComUtility.KATDeviceType).GetField(fieldName)?.GetValue(null) as T?;
+
         private void BroadcastTimer_Elapsed(object? sender, EventArgs e)
         {
             var nexus = new KAT_NEXUS_PACKET { devicesCount = 0, nexusIPv4 = LocalIPAddress };
@@ -282,6 +288,16 @@ namespace kat_pcgw_nexus
                         else if (KATSDKInterfaceHelper.loco_connect)
                         {
                             ComUtility.KATDevice = ComUtility.KATDeviceType.loco;
+                            nexus.devicesCount = 1;
+                        }
+                        else if (GetInterfaceHelperField<bool>("walk_c3_connect") == true)
+                        {
+                            ComUtility.KATDevice = GetKatDeviceType<ComUtility.KATDeviceType>("walk_c3")!.Value;
+                            nexus.devicesCount = 1;
+                        }
+                        else if (GetInterfaceHelperField<bool>("walk_c3_core_connect") == true)
+                        {
+                            ComUtility.KATDevice = GetKatDeviceType<ComUtility.KATDeviceType>("walk_c3_core")!.Value;
                             nexus.devicesCount = 1;
                         }
                     }
@@ -643,6 +659,7 @@ namespace kat_pcgw_nexus
                 ClientPorts.Add(clientPort);
                 LastPings.Clear();
                 LastPings.Add(now);
+                clientTimer.Start(); // Ping can establish a client without a Connect command.
                 receivedBytes[2] = (Byte)NexusCmdByte.Pong;
             }
             else if (!ClientAddress.Equals(remoteEndPoint.Address))
