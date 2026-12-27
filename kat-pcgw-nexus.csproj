@@ -14,9 +14,9 @@
     <PandocOutputDir>$(MSBuildThisFileDirectory)$(OutputPath)</PandocOutputDir>
     <PandocOutputFormat>rtf</PandocOutputFormat>
 	<PandocTableOfContents>false</PandocTableOfContents>
-	<AssemblyVersion>1.5.2</AssemblyVersion>
-	<FileVersion>1.5.2</FileVersion>
-	<Version>1.5.2</Version>
+	<AssemblyVersion>1.6.0</AssemblyVersion>
+	<FileVersion>1.6.0</FileVersion>
+	<Version>1.6.0</Version>
   </PropertyGroup>
   
   <ItemGroup>
