@@ -234,6 +234,7 @@ namespace kat_pcgw_nexus
         Int64 BadPackets = 0;
         Int64 UpdatePackets = 0;
         double firstUpdate = 0.0;
+        private bool firstPass = true;
 
         public static double GetCurrentTimeDNative() => (DateTime.UtcNow - DateTime.UnixEpoch).Ticks / 10_000_000.0;
 
@@ -253,6 +254,15 @@ namespace kat_pcgw_nexus
                 return;
             }
             try {
+                if (firstPass)
+                {
+                    firstPass = false;
+                    var isWeb3Field = typeof(KATSDKInterfaceHelper).GetField("isweb3");
+                    if (isWeb3Field?.GetValue(null) is true)
+                    {
+                        isWeb3Field.SetValue(null, false);
+                    }
+                }
                 if (KATSDKInterfaceHelper.KAT_DEVICE_CONNECTION == null ||
                     IBizLibrary.KATSDKInterfaceHelper.objKATModels.serialNumber == null)
                 {
