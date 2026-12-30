@@ -10,15 +10,14 @@
     <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
     <GatewayLibPath Condition="'$(GatewayLibPath)' == ''">..\..\..\..\..\Program Files (x86)\KAT Gateway</GatewayLibPath>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <!-- Used only when Git metadata is unavailable. -->
+    <FallbackVersion>1.6.2</FallbackVersion>
   </PropertyGroup>
 
   <PropertyGroup>
     <PandocOutputDir>$(MSBuildThisFileDirectory)$(OutputPath)</PandocOutputDir>
     <PandocOutputFormat>rtf</PandocOutputFormat>
 	<PandocTableOfContents>false</PandocTableOfContents>
-	<AssemblyVersion>1.6.2</AssemblyVersion>
-	<FileVersion>1.6.2</FileVersion>
-	<Version>1.6.2</Version>
   </PropertyGroup>
   
   <ItemGroup>
