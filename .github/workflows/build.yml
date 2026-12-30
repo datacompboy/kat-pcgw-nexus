@@ -13,11 +13,23 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Pin build SDK
+        shell: pwsh
+        run: |
+          '{"sdk":{"version":"8.0.100","rollForward":"latestFeature"}}' | Set-Content -Path global.json -NoNewline
+
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |
             6.x
             8.x
+
+      - name: Verify build SDK
+        shell: pwsh
+        run: |
+          $sdk = dotnet --version
+          Write-Host "Using .NET SDK $sdk"
+          if (-not $sdk.StartsWith('8.')) { throw "Expected .NET 8 SDK, but found $sdk." }
 
       - name: Compute Git version
         id: version
@@ -30,7 +42,7 @@ jobs:
           $version = $version.Trim()
           Write-Host "Computed Git version: $version"
           "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "BUILD_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append
           "GitRepoPath=$env:GITHUB_WORKSPACE" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Restore projects
@@ -84,7 +96,7 @@ jobs:
           if (-not (Test-Path $msi)) { throw "Expected MSI was not produced: $msi" }
           $releaseDir = Join-Path $env:RUNNER_TEMP 'release'
           New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
-          $artifact = Join-Path $releaseDir "kat-pcgw-nexus-$($env:VERSION).msi"
+          $artifact = Join-Path $releaseDir "kat-pcgw-nexus-$($env:BUILD_VERSION).msi"
           Copy-Item $msi $artifact -Force
           $hash = (Get-FileHash -Algorithm SHA256 $artifact).Hash.ToLowerInvariant()
           "$hash  $(Split-Path $artifact -Leaf)" | Set-Content -Path "$artifact.sha256" -NoNewline
