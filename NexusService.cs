@@ -31,10 +31,12 @@ namespace kat_pcgw_nexus
         private IPAddress NetInterface = IPAddress.Any;
         private UdpClient? BroadcastUdpClient;
         private UdpClient? NexusUdpClient;
+        private readonly GatewayConfigServer ConfigServer;
         private MultimediaTimer.Timer broadcastTimer = new();
         private MultimediaTimer.Timer clientTimer = new();
         private NexusService() {
             System.Environment.SetEnvironmentVariable("PATH", (System.Environment.GetEnvironmentVariable("PATH") ?? "") + ";C:\\Program Files (x86)\\KAT Gateway");
+            ConfigServer = new GatewayConfigServer(() => TreadmillSn);
 
             broadcastTimer.Interval = TimeSpan.FromMilliseconds(1000.0); // Once per second
             broadcastTimer.Resolution = TimeSpan.FromMilliseconds(100); // We don't need high precision there
@@ -73,6 +75,7 @@ namespace kat_pcgw_nexus
                 NexusUdpClient!.BeginReceive(OnNexusUdpPacket, null);
                 // We do not start immediately, we'll start when client knocks on our door
             }
+            ConfigServer.Start(NetInterface);
         }
 
         public void StopListening()
@@ -85,6 +88,8 @@ namespace kat_pcgw_nexus
 
             NexusUdpClient?.Close();
             NexusUdpClient = null;
+
+            ConfigServer.Stop();
 
             Client = null;
         }
