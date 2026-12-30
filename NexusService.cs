@@ -85,6 +85,8 @@ namespace kat_pcgw_nexus
 
             NexusUdpClient?.Close();
             NexusUdpClient = null;
+
+            Client = null;
         }
 
         //---------------------------------------------------------
@@ -206,6 +208,10 @@ namespace kat_pcgw_nexus
                             problem = (problem=="") ? "OK" : ("no signal" + problem);
                             message += $"[:{dev.nexusPort} {dev.serialNo} @ {dev.lastUpdate} @ ({dev.sensorPackets[0]}:{dev.sensorPackets[1]}:{dev.sensorPackets[2]}:{problem})]";
                         }
+                        if (header.nexusIPv4 == LocalIPAddress && Client?.Obsolete == true)
+                        {
+                            message += " [Update Quest Gateway]";
+                        }
                     }
                     finally
                     {
@@ -225,10 +231,23 @@ namespace kat_pcgw_nexus
             }
         }
 
+        private sealed class ClientState
+        {
+            public IPAddress Address { get; }
+            public List<int> Ports { get; } = new(8);
+            public List<double> LastPings { get; } = new(8);
+            public bool Obsolete { get; set; }
+
+            public ClientState(IPAddress address, int initialPort, double now)
+            {
+                Address = address;
+                Ports.Add(initialPort);
+                LastPings.Add(now);
+            }
+        }
+
         string TreadmillSn = ""; // The serial No of treadmill we connected to
-        IPAddress? ClientAddress;
-        List<int> ClientPorts = new(8);
-        List<double> LastPings = new(8);
+        ClientState? Client;
         KATSDKInterfaceHelper.TreadMillData LastUpdateData = new();
         Int64 GoodPackets = 0;
         Int64 BadPackets = 0;
@@ -335,9 +354,19 @@ namespace kat_pcgw_nexus
 
             if (nexus.devicesCount > 0) {
                 dev.serialNo = TreadmillSn;
-                dev.numClientPorts = (byte)ClientPorts.Count;
-                ClientPorts.CopyTo(dev.clientPorts);
-                dev.clientIPv4 = ClientAddress?.ToString() ?? "";
+                var client = Client;
+                if (client != null)
+                {
+                    var ports = client.Ports.ToArray();
+                    dev.numClientPorts = (byte)Math.Min(ports.Length, dev.clientPorts.Length);
+                    Array.Copy(ports, dev.clientPorts, dev.numClientPorts);
+                    dev.clientIPv4 = client.Address.ToString();
+                }
+                else
+                {
+                    dev.numClientPorts = 0;
+                    dev.clientIPv4 = "";
+                }
                 dev.vid = (ushort)IBizLibrary.KATSDKInterfaceHelper.objKATModels.vid;
                 dev.pid = (ushort)IBizLibrary.KATSDKInterfaceHelper.objKATModels.pid;
                 dev.nexusPort = 3500;
@@ -476,92 +505,36 @@ namespace kat_pcgw_nexus
 
         private bool Cmd_ClientSysConfig(byte[] receivedBytes, IPEndPoint remoteEndPoint)
         {
-            if (receivedBytes.Length < 260) return false;
-            GCHandle gch = GCHandle.Alloc(receivedBytes, GCHandleType.Pinned);
-            try
-            {
-                // offset 0x75 (+117) -- checked for asciiz serialNo to match the connection
-                string? configSn = Marshal.PtrToStringAnsi(gch.AddrOfPinnedObject() + 117);
-                if (configSn != TreadmillSn) return false;
+            // Legacy 0x0A SyncConfig is obsolete and unused in current Quest Gateway;
+            // mark the connected client obsolete so the periodic log prompts to update it.
+            var client = Client;
+            if (client?.Address.Equals(remoteEndPoint.Address) != true)
+                return false;
 
-                InitSharedMemory();
-
-                // offset 0x03 (+  3) -- KAT_DRIVER_CONFIG_ struct
-                if (KATSDKInterfaceHelper.KAT_DRIVER_CONFIG_SN != null)
-                {
-                    var ptr = gch.AddrOfPinnedObject() + 3;
-                    var driverConfig = ReadPtrStructAndAdvance<KATSDKInterfaceHelper.KAT_DRIVER_CONFIG_Model>(ref ptr);
-                    if (ptr - gch.AddrOfPinnedObject() != 70) return false;
-                    KATSDKInterfaceHelper.KAT_DRIVER_CONFIG_SN.Write(driverConfig);
-                }
-
-                // offset 0x46 (+ 70) -- KAT_INPUT_CONFIG_ struct
-                if (KATSDKInterfaceHelper.KAT_INPUT_CONFIG != null)
-                {
-                    var ptr = gch.AddrOfPinnedObject() + 70;
-                    var inputConfig = ReadPtrStructAndAdvance<KATSDKInterfaceHelper.KATInputConfig>(ref ptr);
-                    if (ptr - gch.AddrOfPinnedObject() != 88) return false;
-                    KATSDKInterfaceHelper.KAT_INPUT_CONFIG.Write(inputConfig);
-                }
-
-                // offset 0x58 (+ 88) -- KAT_DEVICE_CALIBRATION_CONFIG_ struct
-                // SKIPPED -- looks like for KatWalkC, not C2/C2Core
-                if (KATSDKInterfaceHelper.walk_c_connect)
-                {
-                    var ptr = gch.AddrOfPinnedObject() + 88;
-                    var calibrationConfig = ReadPtrStructAndAdvance<KATCalibrationConfigHelper.CalibrationConfig>(ref ptr);
-                    if (ptr - gch.AddrOfPinnedObject() != 109) return false;
-                    KATCalibrationConfigHelper.SetCalibrationConfig(TreadmillSn, calibrationConfig);
-                }
-
-                // offset 0x6d (+109) -- KAT_CALIBRATIONDATA_ struct
-                if (KATSDKInterfaceHelper.inputCalibration != null)
-                {
-                    var ptr = gch.AddrOfPinnedObject() + 109;
-                    var inputCalibration = ReadPtrStructAndAdvance<KATSDKInterfaceHelper.KATInputCalibration>(ref ptr);
-                    if (ptr - gch.AddrOfPinnedObject() != 117) return false;
-                    KATSDKInterfaceHelper.inputCalibration.Write(inputCalibration);
-                    
-                }
-
-                return true;
-            }
-            finally
-            {
-                gch.Free();
-            }
-
-        }
-
-        private void InitSharedMemory()
-        {
-            if (KATSDKInterfaceHelper.objKATModels.serialNumber == "")
-                return;
-            if (KATSDKInterfaceHelper.KAT_DRIVER_CONFIG_SN == null)
-                KATSDKInterfaceHelper.KAT_DRIVER_CONFIG_SN = new KATSharedMemory<KATSDKInterfaceHelper.KAT_DRIVER_CONFIG_Model>("KAT_DRIVER_CONFIG_" + KATSDKInterfaceHelper.objKATModels.serialNumber);
+            client.Obsolete = true;
+            return true;
         }
 
         private bool Cmd_ClientDisconnect(byte[] receivedBytes, IPEndPoint remoteEndPoint)
         {
             if (receivedBytes.Length < 7) return false;
-            if (ClientAddress?.Equals(remoteEndPoint.Address) != true)
+            var client = Client;
+            if (client?.Address.Equals(remoteEndPoint.Address) != true)
                 return false;
 
             var port = BitConverter.ToInt32(receivedBytes, 3);
-            var idx = ClientPorts.IndexOf(port);
+            var idx = client.Ports.IndexOf(port);
             if (idx < 0)
                 return false;
 
-            if (ClientPorts.Count == 1)
+            if (client.Ports.Count == 1)
             {
-                ClientPorts.Clear();
-                LastPings.Clear();
-                ClientAddress = null;
+                Client = null;
                 return true;
             }
 
-            ClientPorts.RemoveAt(idx);
-            LastPings.RemoveAt(idx);
+            client.Ports.RemoveAt(idx);
+            client.LastPings.RemoveAt(idx);
             return true;
         }
 
@@ -574,7 +547,7 @@ namespace kat_pcgw_nexus
             var status = (byte)0;
             var msg = "";
 
-            if (ClientAddress != null && !ClientAddress.Equals(remoteEndPoint.Address))
+            if (Client != null && !Client.Address.Equals(remoteEndPoint.Address))
             {
                 if (!force)
                 {
@@ -587,35 +560,31 @@ namespace kat_pcgw_nexus
                     // Disconnect current client
                     byte[] disconnection = { 84, 11, (byte)NexusCmdByte.Reset, 1, 0 };
                     SendAllClients(disconnection);
-                    ClientAddress = null;
+                    Client = null;
                 }
             }
 
             var now = GetCurrentTimeDNative();
-            if (ClientAddress == null)
+            if (Client == null)
             {
-                ClientAddress = remoteEndPoint.Address;
-                ClientPorts.Clear();
-                ClientPorts.Add(port);
-                LastPings.Clear();
-                LastPings.Add(now);
+                Client = new ClientState(remoteEndPoint.Address, port, now);
                 connected = true;
                 status = 0;
                 msg = TreadmillSn;
                 clientTimer.Start();
             }
-            else if (ClientAddress.Equals(remoteEndPoint.Address))
+            else if (Client.Address.Equals(remoteEndPoint.Address))
             {
-                if (ClientPorts.Contains(port))
+                if (Client.Ports.Contains(port))
                 {
                     connected = true;
                     status = 3; // already connected
                     msg = TreadmillSn;
                 }
-                else if (ClientPorts.Count < 8)
+                else if (Client.Ports.Count < 8)
                 {
-                    ClientPorts.Add(port);
-                    LastPings.Add(now);
+                    Client.Ports.Add(port);
+                    Client.LastPings.Add(now);
                     connected = true;
                     status = 0;
                     msg = TreadmillSn;
@@ -638,18 +607,19 @@ namespace kat_pcgw_nexus
             BitConverter.GetBytes((int)3500).CopyTo(connection, 5);
             msgBytes.CopyTo(connection, 9);
             connection[9 + msg.Length] = 0; // Well, it's zero already, but won't hurt :D
-            Debug.WriteLine($"Connection result: {connected}/{status}/{msg}. Current connection: {ClientAddress.ToString()}:[{string.Join(",", ClientPorts)}]");
-            var sent = NexusUdpClient?.Send(connection, new IPEndPoint(ClientAddress, port));
+            Debug.WriteLine($"Connection result: {connected}/{status}/{msg}. Current connection: {Client?.Address}:[{string.Join(",", Client?.Ports ?? Enumerable.Empty<int>())}]");
+            var sent = NexusUdpClient?.Send(connection, new IPEndPoint(remoteEndPoint.Address, port));
             return connected && (sent == connection.Length);
         }
 
         private void SendAllClients(byte[] packet)
         {
-            if (ClientAddress != null)
+            var client = Client;
+            if (client != null)
             {
-                foreach (var port in ClientPorts)
+                foreach (var port in client.Ports)
                 {
-                    NexusUdpClient!.Send(packet, new IPEndPoint(ClientAddress, port));
+                    NexusUdpClient!.Send(packet, new IPEndPoint(client.Address, port));
                 }
             }
         }
@@ -662,17 +632,13 @@ namespace kat_pcgw_nexus
             var now = GetCurrentTimeDNative();
             BitConverter.GetBytes(now).CopyTo(receivedBytes, 11);
 
-            if (ClientAddress == null) {
+            if (Client == null) {
                 // If there is no active client: autoconnect it
-                ClientAddress = remoteEndPoint.Address;
-                ClientPorts.Clear();
-                ClientPorts.Add(clientPort);
-                LastPings.Clear();
-                LastPings.Add(now);
+                Client = new ClientState(remoteEndPoint.Address, clientPort, now);
                 clientTimer.Start(); // Ping can establish a client without a Connect command.
                 receivedBytes[2] = (Byte)NexusCmdByte.Pong;
             }
-            else if (!ClientAddress.Equals(remoteEndPoint.Address))
+            else if (!Client.Address.Equals(remoteEndPoint.Address))
             {
                 // Ping from wrong address: stale client? reset their connection
                 receivedBytes[2] = (byte)NexusCmdByte.Reset;
@@ -680,13 +646,13 @@ namespace kat_pcgw_nexus
             }
             else
             {
-                var idx = ClientPorts.IndexOf(clientPort);
+                var idx = Client.Ports.IndexOf(clientPort);
                 if (idx == -1)
                 {
-                    if (ClientPorts.Count < 8)
+                    if (Client.Ports.Count < 8)
                     {
-                        ClientPorts.Add(clientPort);
-                        LastPings.Add(now);
+                        Client.Ports.Add(clientPort);
+                        Client.LastPings.Add(now);
                         receivedBytes[2] = (Byte)NexusCmdByte.Pong;
                     }
                     else
@@ -698,7 +664,7 @@ namespace kat_pcgw_nexus
                 }
                 else
                 {
-                    LastPings[idx] = now;
+                    Client.LastPings[idx] = now;
                     receivedBytes[2] = (Byte)NexusCmdByte.Pong;
                 }
             }
@@ -708,7 +674,8 @@ namespace kat_pcgw_nexus
 
         private void ClientTimer_Elapsed(object? sender, EventArgs e)
         {
-            if (ClientAddress == null)
+            var client = Client;
+            if (client == null)
             {
                 clientTimer.Stop();
                 UpdatePackets = 0;
@@ -719,17 +686,17 @@ namespace kat_pcgw_nexus
             if (LastUpdateData.lastUpdateTimePoint != lastTs)
             {
                 double now = GetCurrentTimeDNative();
-                for (int i = ClientPorts.Count - 1; i >= 0; i--)
+                for (int i = client.Ports.Count - 1; i >= 0; i--)
                 {
-                    if (now - LastPings[i] > 5.0d)
+                    if (now - client.LastPings[i] > 5.0d)
                     {
-                        ClientPorts.RemoveAt(i);
-                        LastPings.RemoveAt(i);
+                        client.Ports.RemoveAt(i);
+                        client.LastPings.RemoveAt(i);
                     }
                 }
-                if (ClientPorts.Count == 0)
+                if (client.Ports.Count == 0)
                 {
-                    ClientAddress = null;
+                    Client = null;
                     return;
                 }
                 byte[] packet = new byte[11 + Marshal.SizeOf<KATSDKInterfaceHelper.TreadMillData>()];
