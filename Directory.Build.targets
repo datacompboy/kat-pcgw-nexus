@@ -1,0 +1,22 @@
+<Project>
+  <ItemGroup>
+    <Compile Remove="artifacts\**" />
+    <Reference Remove="artifacts\**" />
+    <Reference Remove="artifacts/**" />
+    <None Remove="artifacts\**" />
+    <None Remove="artifacts/**" />
+    <Content Remove="artifacts\**" />
+    <Content Remove="artifacts/**" />
+    <EmbeddedResource Remove="artifacts\**" />
+    <EmbeddedResource Remove="artifacts/**" />
+    <Page Remove="artifacts\**" />
+    <Page Remove="artifacts/**" />
+    <ApplicationDefinition Remove="artifacts\**" />
+    <ApplicationDefinition Remove="artifacts/**" />
+  </ItemGroup>
+  <Target Name="SkipPandocOnNonWindows" BeforeTargets="Build" Condition="'$(OS)' != 'Windows_NT'">
+    <ItemGroup>
+      <Pandoc Remove="@(Pandoc)" />
+    </ItemGroup>
+  </Target>
+</Project>

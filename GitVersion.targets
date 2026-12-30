@@ -1,0 +1,47 @@
+<Project>
+  <PropertyGroup>
+    <GitRepoPath Condition="'$(GitRepoPath)' == ''">$(MSBuildThisFileDirectory)</GitRepoPath>
+    <GitErrorRedirect Condition="'$(OS)' == 'Windows_NT'">2>nul</GitErrorRedirect>
+    <GitErrorRedirect Condition="'$(OS)' != 'Windows_NT'">2>/dev/null</GitErrorRedirect>
+  </PropertyGroup>
+
+  <!--
+    Keep AssemblyVersion/FileVersion numeric for .NET and WiX. The informational
+    version is the display/release version: an exact tag, or tag+short commit.
+  -->
+  <Target Name="SetGitVersion"
+          BeforeTargets="GenerateAssemblyInfo;CoreGenerateAssemblyInfo;GetAssemblyAttributes;CoreCompile">
+    <Exec Command="git -C &quot;$(GitRepoPath)&quot; describe --tags --exact-match --abbrev=0 $(GitErrorRedirect)"
+          IgnoreExitCode="true" ConsoleToMSBuild="true" StandardOutputImportance="Low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="ExactTag" />
+    </Exec>
+    <Exec Condition="'$(ExactTag)' == ''"
+          Command="git -C &quot;$(GitRepoPath)&quot; describe --tags --abbrev=0 $(GitErrorRedirect)"
+          IgnoreExitCode="true" ConsoleToMSBuild="true" StandardOutputImportance="Low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="LatestTag" />
+    </Exec>
+    <Exec Command="git -C &quot;$(GitRepoPath)&quot; rev-parse --short=7 HEAD $(GitErrorRedirect)"
+          IgnoreExitCode="true" ConsoleToMSBuild="true" StandardOutputImportance="Low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="ShortCommit" />
+    </Exec>
+
+    <PropertyGroup>
+      <FallbackVersion Condition="'$(FallbackVersion)' == ''">$(Version)</FallbackVersion>
+      <FallbackVersion Condition="'$(FallbackVersion)' == ''">0.0.0</FallbackVersion>
+      <GitTag Condition="'$(ExactTag)' != ''">$(ExactTag)</GitTag>
+      <GitTag Condition="'$(ExactTag)' == ''">$(LatestTag)</GitTag>
+      <GitVersion Condition="'$(ExactTag)' != ''">$(ExactTag)</GitVersion>
+      <GitVersion Condition="'$(ExactTag)' == '' and '$(GitTag)' != '' and '$(ShortCommit)' != ''">$(GitTag)+$(ShortCommit)</GitVersion>
+      <GitVersion Condition="'$(ExactTag)' == '' and '$(GitTag)' == '' and '$(ShortCommit)' != ''">$(FallbackVersion)+$(ShortCommit)</GitVersion>
+      <GitVersion Condition="'$(GitVersion)' == ''">$(FallbackVersion)</GitVersion>
+      <GitNumericVersion>$([System.Text.RegularExpressions.Regex]::Replace('$(GitTag)', '^[vVrR]', ''))</GitNumericVersion>
+      <GitNumericVersion>$([System.Text.RegularExpressions.Regex]::Replace('$(GitNumericVersion)', '[-+].*$', ''))</GitNumericVersion>
+      <GitNumericVersion Condition="'$(GitNumericVersion)' == ''">$(FallbackVersion)</GitNumericVersion>
+      <Version>$(GitNumericVersion)</Version>
+      <AssemblyVersion>$(GitNumericVersion)</AssemblyVersion>
+      <FileVersion>$(GitNumericVersion)</FileVersion>
+      <InformationalVersion>$(GitVersion)</InformationalVersion>
+      <DefineConstants Condition="'$(MSBuildProjectExtension)' == '.wixproj'">$(DefineConstants);ProductVersion=$(GitNumericVersion)</DefineConstants>
+    </PropertyGroup>
+  </Target>
+</Project>

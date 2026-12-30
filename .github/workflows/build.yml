@@ -1,0 +1,110 @@
+name: build
+
+on: [push]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            6.x
+            8.x
+
+      - name: Compute Git version
+        id: version
+        shell: pwsh
+        run: |
+          $version = dotnet msbuild kat-pcgw-nexus.csproj -t:SetGitVersion -getProperty:GitVersion
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($version)) {
+            throw "Unable to determine the Git version."
+          }
+          $version = $version.Trim()
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Restore projects
+        shell: pwsh
+        run: |
+          dotnet restore kat-pcgw-nexus.csproj
+          if ($LASTEXITCODE -ne 0) { throw "Application restore failed." }
+          dotnet restore installer/installer.wixproj
+          if ($LASTEXITCODE -ne 0) { throw "Installer restore failed." }
+
+      - name: Install 7-Zip if needed
+        shell: pwsh
+        run: |
+          if (-not (Get-Command 7z.exe -ErrorAction SilentlyContinue)) {
+            choco install 7zip -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "7-Zip installation failed." }
+          }
+
+      - name: Restore Gateway build references
+        shell: pwsh
+        run: |
+          $url = 'https://download.katvr.com/product/software/Gateway%202.4.3%20beta%20version.exe'
+          $expectedHash = 'efdafd6f20b8a647c047681d4d93d7b7c1e2393ae9bb23b5726ea3c8059cc3c1'
+          $installer = Join-Path $env:RUNNER_TEMP 'Gateway 2.4.3 beta version.exe'
+          $gatewayLib = Join-Path $env:RUNNER_TEMP 'gateway'
+          Invoke-WebRequest -Uri $url -OutFile $installer -TimeoutSec 600
+          $actualHash = (Get-FileHash -Algorithm SHA256 $installer).Hash.ToLowerInvariant()
+          if ($actualHash -ne $expectedHash) {
+            throw "Gateway installer hash mismatch: $actualHash"
+          }
+          & 7z.exe x $installer "-o$gatewayLib" -y IBizLibrary.dll KAT_Helper.dll | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "Gateway reference extraction failed." }
+          "GATEWAY_LIB=$gatewayLib" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Build application
+        shell: pwsh
+        run: |
+          dotnet build kat-pcgw-nexus.csproj -c Release --no-restore "-p:GatewayLibPath=$env:GATEWAY_LIB"
+          if ($LASTEXITCODE -ne 0) { throw "Application build failed." }
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          dotnet build installer/installer.wixproj -c Release --no-restore -p:Platform=x86
+          if ($LASTEXITCODE -ne 0) { throw "Installer build failed." }
+
+      - name: Stage release files and hashes
+        shell: pwsh
+        run: |
+          $msi = 'installer/bin/x86/Release/kat-pcgw-nexus.msi'
+          if (-not (Test-Path $msi)) { throw "Expected MSI was not produced: $msi" }
+          $releaseDir = Join-Path $env:RUNNER_TEMP 'release'
+          New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
+          $artifact = Join-Path $releaseDir "kat-pcgw-nexus-$($env:VERSION).msi"
+          Copy-Item $msi $artifact -Force
+          $hash = (Get-FileHash -Algorithm SHA256 $artifact).Hash.ToLowerInvariant()
+          "$hash  $(Split-Path $artifact -Leaf)" | Set-Content -Path "$artifact.sha256" -NoNewline
+          "RELEASE_DIR=$releaseDir" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "ARTIFACT=$artifact" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "HASH_FILE=$artifact.sha256" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kat-pcgw-nexus-${{ steps.version.outputs.version }}
+          path: ${{ runner.temp }}/release/*
+
+      - name: Upload tag release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if (gh release view $env:TAG 2>$null) {
+            & gh release upload $env:TAG $env:ARTIFACT $env:HASH_FILE --clobber
+          } else {
+            & gh release create $env:TAG $env:ARTIFACT $env:HASH_FILE --title $env:TAG --notes "Automated build $env:TAG"
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Release upload failed." }

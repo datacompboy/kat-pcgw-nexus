@@ -8,6 +8,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
+    <GatewayLibPath Condition="'$(GatewayLibPath)' == ''">..\..\..\..\..\Program Files (x86)\KAT Gateway</GatewayLibPath>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
   <PropertyGroup>
@@ -21,6 +23,13 @@
   
   <ItemGroup>
     <Compile Remove="installer\**" />
+    <Compile Remove="artifacts\**" />
+    <Reference Remove="artifacts\**" />
+    <None Remove="artifacts\**" />
+    <Content Remove="artifacts\**" />
+    <EmbeddedResource Remove="artifacts\**" />
+    <Page Remove="artifacts\**" />
+    <ApplicationDefinition Remove="artifacts\**" />
     <EmbeddedResource Remove="installer\**" />
     <None Remove="installer\**" />
     <Page Remove="installer\**" />
@@ -37,10 +46,10 @@
 
   <ItemGroup>
     <Reference Include="IBizLibrary">
-      <HintPath>..\..\..\..\..\Program Files (x86)\KAT Gateway\IBizLibrary.dll</HintPath>
+      <HintPath>$(GatewayLibPath)\IBizLibrary.dll</HintPath>
     </Reference>
     <Reference Include="KAT_Helper">
-      <HintPath>..\..\..\..\..\Program Files (x86)\KAT Gateway\KAT_Helper.dll</HintPath>
+      <HintPath>$(GatewayLibPath)\KAT_Helper.dll</HintPath>
     </Reference>
   </ItemGroup>
 
@@ -48,4 +57,5 @@
     <Pandoc Include="README.md" />
   </ItemGroup>
 
+  <Import Project="GitVersion.targets" />
 </Project>

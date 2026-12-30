@@ -117,7 +117,10 @@ namespace kat_pcgw_nexus
             _connectionRefreshTimer.Tick += ConnectionRefreshTimer_Tick;
 
             // Retrieve version information
-            var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "Unknown version";
+            var assembly = Assembly.GetExecutingAssembly();
+            var version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+                ?? assembly.GetName().Version?.ToString()
+                ?? "Unknown version";
             this.Title = $"kat_pcgw_nexus - Version {version}";
         }
 
