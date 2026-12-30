@@ -1,6 +1,8 @@
 <Project>
   <PropertyGroup>
-    <GitRepoPath Condition="'$(GitRepoPath)' == ''">$(MSBuildThisFileDirectory)</GitRepoPath>
+    <GitRepoPath Condition="'$(GitRepoPath)' == ''">$(MSBuildProjectDirectory)</GitRepoPath>
+    <GitRepoPath>$(GitRepoPath.TrimEnd('\'))</GitRepoPath>
+    <GitRepoPath>$(GitRepoPath.TrimEnd('/'))</GitRepoPath>
     <GitErrorRedirect Condition="'$(OS)' == 'Windows_NT'">2>nul</GitErrorRedirect>
     <GitErrorRedirect Condition="'$(OS)' != 'Windows_NT'">2>/dev/null</GitErrorRedirect>
   </PropertyGroup>
@@ -11,7 +13,12 @@
   -->
   <Target Name="SetGitVersion"
           BeforeTargets="GenerateAssemblyInfo;CoreGenerateAssemblyInfo;GetAssemblyAttributes;CoreCompile">
-    <Exec Command="git -C &quot;$(GitRepoPath)&quot; describe --tags --exact-match --abbrev=0 $(GitErrorRedirect)"
+    <Exec Command="git -C &quot;$(GitRepoPath)&quot; tag --points-at HEAD $(GitErrorRedirect)"
+          IgnoreExitCode="true" ConsoleToMSBuild="true" StandardOutputImportance="Low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="TagsAtHead" />
+    </Exec>
+    <Exec Condition="'$(TagsAtHead)' != ''"
+          Command="git -C &quot;$(GitRepoPath)&quot; describe --tags --exact-match --abbrev=0 $(GitErrorRedirect)"
           IgnoreExitCode="true" ConsoleToMSBuild="true" StandardOutputImportance="Low">
       <Output TaskParameter="ConsoleOutput" PropertyName="ExactTag" />
     </Exec>
@@ -37,7 +44,9 @@
       <GitNumericVersion>$([System.Text.RegularExpressions.Regex]::Replace('$(GitTag)', '^[vVrR]', ''))</GitNumericVersion>
       <GitNumericVersion>$([System.Text.RegularExpressions.Regex]::Replace('$(GitNumericVersion)', '[-+].*$', ''))</GitNumericVersion>
       <GitNumericVersion Condition="'$(GitNumericVersion)' == ''">$(FallbackVersion)</GitNumericVersion>
-      <Version>$(GitNumericVersion)</Version>
+      <GitPackageVersion>$([System.Text.RegularExpressions.Regex]::Replace('$(GitVersion)', '^[vVrR]', ''))</GitPackageVersion>
+      <Version Condition="'$(MSBuildProjectExtension)' == '.csproj'">$(GitPackageVersion)</Version>
+      <Version Condition="'$(MSBuildProjectExtension)' != '.csproj'">$(GitNumericVersion)</Version>
       <AssemblyVersion>$(GitNumericVersion)</AssemblyVersion>
       <FileVersion>$(GitNumericVersion)</FileVersion>
       <InformationalVersion>$(GitVersion)</InformationalVersion>

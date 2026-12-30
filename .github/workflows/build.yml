@@ -23,13 +23,15 @@ jobs:
         id: version
         shell: pwsh
         run: |
-          $version = dotnet msbuild kat-pcgw-nexus.csproj -t:SetGitVersion -getProperty:GitVersion
+          $version = dotnet msbuild kat-pcgw-nexus.csproj -t:SetGitVersion -getProperty:GitVersion "-p:GitRepoPath=$env:GITHUB_WORKSPACE"
           if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($version)) {
             throw "Unable to determine the Git version."
           }
           $version = $version.Trim()
+          Write-Host "Computed Git version: $version"
           "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "GitRepoPath=$env:GITHUB_WORKSPACE" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Restore projects
         shell: pwsh
