@@ -6,28 +6,68 @@
         xmlns:local="clr-namespace:kat_pcgw_nexus"
         mc:Ignorable="d"
         Title="MainWindow" Height="450" Width="800">
-    <Grid>
+    <Grid Margin="8">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <TextBox x:Name="JsonTextBox" 
-                Grid.Row="0" Grid.Column="0"
-                HorizontalAlignment="Stretch" 
-                VerticalAlignment="Top" 
-                TextWrapping="NoWrap" 
-                IsReadOnly="True" 
-                VerticalScrollBarVisibility="Disabled" 
-                HorizontalScrollBarVisibility="Auto" 
-                Margin="0" 
-                Width="Auto"
-                Height="Auto" />
-        <ComboBox x:Name="IpAddressComboBox" Grid.Row="0" Grid.Column="1" Width="200">
+        <GroupBox Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2"
+                  Header="Setup check" Padding="8" Margin="0,0,0,8">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="80" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="90" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="Nexus"
+                           FontWeight="Bold" VerticalAlignment="Center" Margin="0,3,8,3" />
+                <TextBlock x:Name="NexusVersionText" Grid.Row="0" Grid.Column="1"
+                           Text="Checking…" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,3,8,3" />
+                <Button x:Name="NexusInfoButton" Grid.Row="0" Grid.Column="2"
+                        Content="Info" Width="60" Margin="0,3,8,3"
+                        Click="NexusInfoButton_Click" />
+                <TextBlock x:Name="NexusStatusText" Grid.Row="0" Grid.Column="3"
+                           Text="…" FontWeight="Bold" HorizontalAlignment="Center"
+                           VerticalAlignment="Center" Margin="0,3" />
+
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="Gateway"
+                           FontWeight="Bold" VerticalAlignment="Center" Margin="0,3,8,3" />
+                <TextBlock x:Name="GatewayVersionText" Grid.Row="1" Grid.Column="1"
+                           Text="Checking…" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,3,8,3" />
+                <Button x:Name="GatewayInfoButton" Grid.Row="1" Grid.Column="2"
+                        Content="Info" Width="60" Margin="0,3,8,3"
+                        Click="GatewayInfoButton_Click" />
+                <TextBlock x:Name="GatewayStatusText" Grid.Row="1" Grid.Column="3"
+                           Text="…" FontWeight="Bold" HorizontalAlignment="Center"
+                           VerticalAlignment="Center" Margin="0,3" />
+
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="Quest"
+                           FontWeight="Bold" VerticalAlignment="Center" Margin="0,3,8,3" />
+                <TextBlock x:Name="QuestVersionText" Grid.Row="2" Grid.Column="1"
+                           Text="Checking…" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,3,8,3" />
+                <Button x:Name="QuestInfoButton" Grid.Row="2" Grid.Column="2"
+                        Content="Info" Width="60" Margin="0,3,8,3"
+                        Click="QuestInfoButton_Click" />
+                <TextBlock x:Name="QuestStatusText" Grid.Row="2" Grid.Column="3"
+                           Text="…" FontWeight="Bold" HorizontalAlignment="Center"
+                           VerticalAlignment="Center" Margin="0,3" />
+            </Grid>
+        </GroupBox>
+
+        <ComboBox x:Name="IpAddressComboBox" Grid.Row="1" Grid.Column="1" Width="200">
             <ComboBox.ItemTemplate>
                 <DataTemplate>
                     <StackPanel Orientation="Horizontal">
@@ -40,8 +80,7 @@
             </ComboBox.ItemTemplate>
         </ComboBox>
 
-        <TextBox x:Name="ReceivedDataTextBox" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" 
-                 Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" TextWrapping="Wrap" IsReadOnly="True"/>
-
+        <TextBox x:Name="ReceivedDataTextBox" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                 Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" TextWrapping="Wrap" IsReadOnly="True"/>
     </Grid>
 </Window>

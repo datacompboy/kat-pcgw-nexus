@@ -25,6 +25,9 @@ namespace kat_pcgw_nexus
         private static readonly Lazy<NexusService> instance = new Lazy<NexusService>(() => new NexusService());
         public static NexusService Instance => instance.Value;
 
+        public bool HasActiveClient => Client != null;
+        public bool IsClientObsolete => Client?.Obsolete == true;
+
         public event Action<string>? BroadcastMessageReceived;
 
         private string LocalIPAddress = "";
